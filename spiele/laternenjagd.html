@@ -37,7 +37,7 @@ button:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
 <h1>Laternenjagd</h1>
 <div id="hud"><span id="info"></span><span id="best"></span></div>
 <div id="box">
-<canvas id="c" width="480" height="360" aria-label="Labyrinth"></canvas>
+<canvas id="c" width="960" height="720" aria-label="Labyrinth"></canvas>
 <div id="pause" hidden>Pause</div><div id="over"><p id="msg">Finde 3 Schlüssel, dann flieh durch die Tür.<br>Dein Öl geht langsam aus. Etwas jagt dich und hört dich rennen. Steine locken es weg.</p><button id="go">Laterne anzünden</button><button id="fresh" hidden>Von vorn beginnen</button><p>W/S gehen, A/D oder Maus ziehen zum Drehen, Umschalt rennen, E, F oder Leertaste Stein werfen, Q Blitzfackel, M Ton aus. Finde Radar, Fackeln und Adrenalin.</p></div>
 </div>
 <div id="opts"><button id="pb">Pause (P)</button><label>Lautstärke <input id="vol" type="range" min="0" max="100" value="80"></label></div><div id="stam"><i id="bar" style="width:100%"></i></div>
@@ -48,6 +48,7 @@ button:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
 </main>
 <script>
 const $=id=>document.getElementById(id),x=$('c').getContext('2d');
+x.scale(2,2);x.imageSmoothingQuality='high';
 const N=21,S=30,D=[[0,-1],[1,0],[0,1],[-1,0]];
 let g,me,mo,keys,exit,level=1,on=false,held=[],shift=false,btn=false,stam=1,tired=false,beat=0,ac,best=0,alert_=0,last=0,t=0,grace=0,A=0,oil=1,oils,stones,lure=null,lureT=0,seen,scare=0,msg='',fly=null,hand=0,hit=null,radar=null,hasRadar=false,flares=[],drinks=[],charges=0,stun=0,rush=0,flash=0,ping=0,amb,noise,muted=false,yell=0,out,paused=false,collapse=0,cr=3,stepT=0,mel=0,note=0;
 try{best=+localStorage.getItem('lj')||0;level=+localStorage.getItem('ljl')||1}catch(e){}
@@ -85,7 +86,7 @@ function build(){
   const far=cells.splice(0,1)[0];exit={x:far[0],y:far[1]};
   const m=cells.splice(rnd(15),1)[0];mo=ent(m[0],m[1]);mo.goal=null;
   keys=[take(),take(),take()];
-  collapse=0;th=TH[(level-1)%5];document.documentElement.style.setProperty('--tint',`rgb(${th.w})`);fly=null;hand=0;hit=null;makeMonster((level-1)%5);me={x:1.5,y:1.5};A=open(2,1)?0:Math.PI/2;oil=1;stones=3;lure=null;lureT=0;scare=0;seen=new Set();
+  collapse=0;th=TH[(level-1)%5];document.documentElement.style.setProperty('--tint',`rgb(${th.w})`);fly=null;hand=0;hit=null;makeMonster((level-1)%5);makeTextures();me={x:1.5,y:1.5};A=open(2,1)?0:Math.PI/2;oil=1;stones=3;lure=null;lureT=0;scare=0;seen=new Set();
   oils=[take(),take(),take()].filter(Boolean);radar=take();hasRadar=false;flares=[take(),take()].filter(Boolean);drinks=[take()].filter(Boolean);charges=1;stun=rush=flash=0;
   stam=1;tired=false;alert_=0;grace=6;held=[];
 }
@@ -307,7 +308,7 @@ function maw(c,a,b,rx,ry){
 function makeMonster(type){
   const k=th.skin,both=fn=>[-1,1].forEach(fn);
   let e=[],r=5;
-  body=sprite(256,256,c=>{
+  body=sprite(512,512,c=>{c.scale(2,2);
     if(type===2){ // Spinne
       both(s=>[0,1,2,3].forEach(i=>limb(c,[[128+s*25,150+i*10],[128+s*(80+i*12),70+i*35],[128+s*(100+i*8),250]],11-i,k)));
       orb(c,128,120,62,58,'#5a4038');orb(c,128,178,40,36,k);maw(c,128,198,18,14);
@@ -332,12 +333,68 @@ function makeMonster(type){
     c.globalCompositeOperation='source-atop';
     for(let i=0;i<2600;i++)box(c,Math.random()<.75?'rgba(0,0,0,.35)':'rgba(90,0,0,.45)',Math.random()*256,Math.random()*256,2,1+Math.random()*4);
   });
-  eyes=sprite(256,256,c=>e.forEach(([a,b])=>{c.shadowColor=th.eye;c.shadowBlur=14;ball(c,th.eye,a,b,r);ball(c,'#000',a,b,r*.3)}));
+  eyes=sprite(512,512,c=>(c.scale(2,2),e.forEach(([a,b])=>{c.shadowColor=th.eye;c.shadowBlur=14;ball(c,th.eye,a,b,r);ball(c,'#000',a,b,r*.3)})));
 }
 const Z=[],W=480,H=360,FL=345;
-function shade(u,n){
-  const w=Math.sin(u*23+n)*Math.sin(u*57+n*3);
-  return th.tex==='rock'?.75+w*.35:th.tex==='ice'?.85+Math.max(0,w)*.6:th.tex==='flesh'?.8+.3*Math.sin(u*19+n+t*2.5):.92+w*.08;
+const T=256;
+let wallT,floorD;
+const hash=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)};
+function vn(u,v,f){ // nahtloses Rauschen
+  const a=u*f/T,b=v*f/T,i=a|0,j=b|0,p=a-i,q=b-j,m=p*p*(3-2*p),n=q*q*(3-2*q),h=(k,l)=>hash(k%f,l%f+f);
+  return (h(i,j)*(1-m)+h(i+1,j)*m)*(1-n)+(h(i,j+1)*(1-m)+h(i+1,j+1)*m)*n;
+}
+const fbm=(u,v)=>vn(u,v,4)*.45+vn(u,v,12)*.28+vn(u,v,32)*.17+vn(u,v,96)*.1;
+function surface(type,base){
+  const H_=new Float32Array(T*T),C=new Float32Array(T*T*3);
+  for(let v=0;v<T;v++)for(let u=0;u<T;u++){
+    const n=fbm(u,v),i=v*T+u;let h=n,col=base,k=.55+n*.8;
+    if(type==='brick'||type==='floor'){
+      const bw=type==='floor'?128:85.34,bh=type==='floor'?128:42.67,row=v/bh|0,uu=(u+(row%2)*bw/2+(n-.5)*8)%T,vv=v+(vn(u,v,24)-.5)*6;
+      const edge=Math.min(uu%bw,bw-uu%bw,((vv%bh)+bh)%bh,bh-((vv%bh)+bh)%bh),stone=Math.min(1,edge/6);
+      h=stone*1.4+n*.7;k*=edge<3?.35:.75+hash((uu/bw)|0,row)*.45;
+    }else if(type==='rock'){
+      const r=1-Math.abs(vn(u,v,8)*2-1);h=n*1.6+r*r*.8;
+      if(n<.45&&vn(u,v,6)>.5)col=[60,120,45];
+    }else if(type==='ice'){
+      const cr=Math.abs(vn(u+n*40,v,7)-.5)<.015;h=n*.8+(cr?-.5:0);k=cr?1.7:.7+n*.6+(vn(u,v,3)>.62?.25:0);
+    }else if(type==='flesh'){
+      const vein=Math.abs(vn(u+n*70,v+n*50,6)-.5);h=n*1.2+(vein<.05?.5:0);
+      if(vein<.04)col=[110,25,80];k=.6+n*.9;
+    }else{ // Knochenwand mit Schaedeln
+      const row=v/64|0,uu=(u+row*32)%64-32,vv=v%64-32,d=Math.hypot(uu,vv*1.1)+(n-.5)*8;
+      const hole=Math.hypot(Math.abs(uu)-10,vv-1)<7||Math.hypot(uu,vv-13)<4||(vv>20&&vv<26&&(uu+64)%7<2);
+      if(d<27){h=Math.sqrt(1-(d/27)**2)*2+n*.3;k=.8+n*.5;if(hole){h=0;k=.12}}
+      else{h=n*.5;k=.25+n*.45}
+    }
+    H_[i]=h;C[i*3]=col[0]*k;C[i*3+1]=col[1]*k;C[i*3+2]=col[2]*k;
+  }
+  const out=new Uint8ClampedArray(T*T*4);
+  for(let v=0;v<T;v++)for(let u=0;u<T;u++){
+    const i=v*T+u,light=Math.max(.25,1+(H_[i]-H_[((v+T-2)%T)*T+(u+T-2)%T])*1.5);
+    for(let c=0;c<3;c++)out[i*4+c]=C[i*3+c]*light;
+    out[i*4+3]=255;
+  }
+  return out;
+}
+function makeTextures(){
+  wallT=sprite(T,T,c=>{const im=c.createImageData(T,T);im.data.set?.(surface(th.tex,th.w));c.putImageData(im,0,0)});
+  floorD=surface(th.tex==='brick'||th.tex==='bone'?'floor':th.tex,th.w.map(v=>v*.6));
+}
+const FW=320,FH=120;
+let fc,fim;
+function drawFloor(lit){
+  if(!fc){fc=sprite(FW,FH*2,()=>{});fim=fc.getContext('2d').createImageData(FW,FH*2)}
+  const d=fim.data,ca=Math.cos(A),sa=Math.sin(A);
+  for(let y=0;y<FH;y++){
+    const dist=FL*.5/((y+.5)*H/2/FH),l=lit(dist);
+    for(let i=0;i<FW;i++){
+      const tn=((i+.5)*W/FW-W/2)/FL,u=(me.x+dist*(ca-sa*tn))*T&255,v=(me.y+dist*(sa+ca*tn))*T&255,k=(v*T+u)*4;
+      const a=((FH+y)*FW+i)*4,b=((FH-1-y)*FW+i)*4;
+      for(let c=0;c<3;c++){d[a+c]=floorD[k+c]*l;d[b+c]=floorD[k+c]*l*.4}
+      d[a+3]=d[b+3]=255;
+    }
+  }
+  fc.getContext('2d').putImageData(fim,0,0);x.drawImage(fc,0,0,W,H);
 }
 function draw(){
   x.globalAlpha=1;box(x,'#000',0,0,W,H);
@@ -347,19 +404,18 @@ function draw(){
     box(x,'#3a0610',0,0,W,H);x.drawImage(body,ox,oy,z,z);x.drawImage(eyes,ox,oy,z,z);return;
   }
   const see=(2.2+5*Math.min(1,oil*2))*(1+Math.sin(t*11)*.04),lit=d=>Math.max(0,1-d/see);
-  box(x,th.f,0,H/2,W,H/2);box(x,th.c,0,0,W,H/2);
-  for(let i=0;i<W;i++){
+  drawFloor(lit);
+  for(let i=0;i<W;i+=.5){
     const ra=A+Math.atan((i-W/2)/FL),cos=Math.cos(ra),sin=Math.sin(ra);
     let mx=me.x|0,my=me.y|0,side=0;
     const dx=Math.abs(1/cos),dy=Math.abs(1/sin),sx=cos<0?-1:1,sy=sin<0?-1:1;
     let tx=(cos<0?me.x-mx:mx+1-me.x)*dx,ty=(sin<0?me.y-my:my+1-me.y)*dy;
     do{if(tx<ty){tx+=dx;mx+=sx;side=0}else{ty+=dy;my+=sy;side=1}}while(open(mx,my));
     const raw=side?ty-dy:tx-dx,d=raw*Math.cos(ra-A),h=FL/d;
-    Z[i]=d;
-    const u=(side?me.x+raw*cos:me.y+raw*sin)%1,l=lit(d)*(side?.7:1)*(u<.03||u>.97?.5:1)*shade(u,mx*7+my*13);
-    box(x,`rgb(${th.w.map(v=>v*l|0)})`,i,H/2-h/2,1,h);
-    if(th.tex==='brick'||th.tex==='bone')for(const q of[-.25,0,.25])box(x,'rgba(0,0,0,.45)',i,H/2+q*h,1,Math.max(1,h/60));
-    if(th.tex==='bone'&&(u*5)%1>.3&&(u*5)%1<.7)box(x,`rgba(0,0,0,.7)`,i,H/2-h*.17,1,h*.09);
+    Z[i|0]=d;
+    const u=(side?me.x+raw*cos:me.y+raw*sin)%1,l=lit(d)*(side?.7:1);
+    x.drawImage(wallT,u*T&255,0,1,T,i,H/2-h/2,.5,h);
+    box(x,`rgba(0,0,0,${1-l})`,i,H/2-h/2,.5,h);
   }
   const [c,d]=pos(mo);
   const list=[[keys.length?DC:DO,exit.x+.5,exit.y+.5,1],...keys.map(p=>[IK,p[0]+.5,p[1]+.5,1]),...oils.map(p=>[IO,p[0]+.5,p[1]+.5,1]),...(hasRadar||!radar?[]:[[IR,radar[0]+.5,radar[1]+.5,1]]),...flares.map(p=>[IF,p[0]+.5,p[1]+.5,1]),...drinks.map(p=>[ID,p[0]+.5,p[1]+.5,1]),[body,c+.5,d+.5,1.15],[eyes,c+.5,d+.5,1.15]]
@@ -369,8 +425,8 @@ function draw(){
     const mon=p.img===body||p.img===eyes,base=FL/p.d,h=mon?base*p.s*(1+Math.sin(t*3)*.025):base;
     const twitch=mon&&Math.random()<.04?(Math.random()-.5)*h*.12:0,left=W/2+p.o*base-h/2+twitch,top=H/2+base/2-h,sw=p.img.width;
     x.globalAlpha=p.img===eyes?Math.min(1,lit(p.d*.4)*1.5):Math.min(1,lit(p.d)*2);
-    for(let i=Math.max(0,left|0);i<Math.min(W,left+h);i++)
-      if(p.d<Z[i])x.drawImage(p.img,Math.max(0,Math.min(sw-1,(i-left)/h*sw|0)),0,1,sw,i,top,1,h);
+    for(let i=Math.max(0,left|0);i<Math.min(W,left+h);i+=.5)
+      if(p.d<Z[i|0])x.drawImage(p.img,Math.max(0,Math.min(sw-1,(i-left)/h*sw|0)),0,1,sw,i,top,.5,h);
   }
   x.globalAlpha=1;drawStone();
   x.globalAlpha=.85;
